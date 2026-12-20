@@ -51,6 +51,10 @@
     "video-player": "0.0.1",
     "video-react": "^0.14.1"
   },
+  "engines": {
+     "node": "20.x",
+     "npm": "10.x"
+   },
   "scripts": {
     "//start-dev": "env-cmd dev react-scripts start",
     "//start": "react-scripts start",
