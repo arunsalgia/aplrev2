@@ -127,7 +127,7 @@ kycRouter = require('./routes/kyc');
 razorRouter = require('./routes/razor');
 currencyRouter = require('./routes/currency');
 masterRouter = require('./routes/master');
-testRouter = require('./routes/test');
+//testRouter = require('./routes/test');
 
 // maintaining list of all active client connection
 connectionArray  = [];
@@ -247,7 +247,7 @@ app.use('/kyc', kycRouter);
 app.use('/razor', razorRouter);
 app.use('/master', masterRouter);
 app.use('/currency', currencyRouter);
-app.use('/test', testRouter);
+//app.use('/test', testRouter);
 
 
 // ---- start of global
