@@ -426,6 +426,7 @@ export default function Home() {
         localStorage.setItem("tournament", gRec.tournament);
         localStorage.setItem("admin", gRec.admin);
 				setCurrentGroup(newGroup);
+				setDefaultGroup(gRec.groupName);   // keep the hero/jump tiles in sync with the new group
         clearBackupData();
 				//setCurrentDrawer("");
         //setTab(process.env.REACT_APP_DASHBOARD);
@@ -575,7 +576,7 @@ export default function Home() {
 	return (
 		<div className="apl-card">
 			<div className="apl-card-title">Current Group</div>
-			<p className="apl-card-sub">Switch between the leagues you play in.</p>
+			<p className="apl-card-sub">Switch between the groups you play in.</p>
 			<VsSelect fullWidth={true} align="center" value={currentGroup} options={userGroup} field="groupName" onChange={(event) => handleChangeGroup(event.target.value) } />
 		</div>
 	);}
@@ -636,7 +637,6 @@ export default function Home() {
     { title: "Captain", body: ["Once the Auction is complete the next step is to select Captain & Vice Captain for your team.", "You get 2x for Captain & 1.5x for Vice Captain based on the runs scrored and wickets taken by them."] },
     { title: "Point System", body: ["Once each group member have created their team by purchasing players during aution, job is done. Your team gets the points based on player's performance during tournament.", "Go to page \"Point System\" for point details."] },
   ];
-  const myFranchise = localStorage.getItem("displayName");
   const myTournament = localStorage.getItem("tournament");
 	return (
 	<Container component="main" maxWidth="xs">
@@ -644,16 +644,15 @@ export default function Home() {
 		<Typography className={gClasses.nonerror}>{downloadMessage}</Typography>
 
 		<div className="apl-hero">
-			<div className="apl-eyebrow">{defaultGroup !== "" ? "Your league" : "Welcome to APL"}</div>
-			<h1 className="apl-hero-title">{defaultGroup !== "" ? defaultGroup : "Bid. Build. Beat your friends."}</h1>
-			<p className="apl-hero-sub">
+			<div className="apl-eyebrow" style={defaultGroup !== "" ? { textTransform: "none", letterSpacing: ".02em", fontSize: ".9rem" } : undefined}>{defaultGroup !== "" ? "Your current group" : "Welcome to APL"}</div>
+			<h1 className={"apl-hero-title" + (defaultGroup !== "" ? " apl-hero-title--sm" : "")}>{defaultGroup !== "" ? defaultGroup : "Bid. Build. Beat your friends."}</h1>
+			{defaultGroup !== "" && myTournament && <div className="apl-hero-meta">{myTournament}</div>}
+			<p className="apl-hero-sub" style={{ marginTop: 10 }}>
 				{defaultGroup !== "" ? "Auction the best players, pick your captain and climb the leaderboard." : "Create a league, auction real cricketers and earn points every time they score."}
 			</p>
-			<div style={{ marginTop: 14, display: "flex", flexWrap: "wrap", gap: 8 }}>
-				{defaultGroup !== "" && myTournament && <span className="apl-chip apl-chip--gold">{myTournament}</span>}
-				{defaultGroup !== "" && myFranchise && <span className="apl-chip">{myFranchise}</span>}
-				{defaultGroup === "" && <span className="apl-chip apl-chip--live">Season open</span>}
-			</div>
+			{defaultGroup === "" &&
+				<div style={{ marginTop: 14 }}><span className="apl-chip apl-chip--live">Season open</span></div>
+			}
 		</div>
 
 		{ demo && 
