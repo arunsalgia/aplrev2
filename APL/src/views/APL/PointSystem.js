@@ -89,10 +89,10 @@ export default function PointSystem() {
 	return (
     <Grid container >
 			<Grid align="center" item xs={1} sm={1} md={1} lg={1} >
-				<span style={{paddingLeft: "15px", fontSize: "12px", color: "#F28C28" }}>*</span>
+				<span style={{paddingLeft: "15px", fontSize: "12px", color: "#000000" }}>*</span>
 			</Grid>
 			<Grid align="left" item xs={11} sm={11} md={11} lg={11} >
-				<span style={{paddingLeft: "5px", fontSize: "12px", color: "#F28C28" }} >{props.desc}</span>
+				<span style={{paddingLeft: "5px", fontSize: "12px", color: "#000000" }} >{props.desc}</span>
 			</Grid>
 		</Grid>
 	)}

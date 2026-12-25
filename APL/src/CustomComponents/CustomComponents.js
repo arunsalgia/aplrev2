@@ -537,24 +537,26 @@ export function ShowTeamImage(props) {
 
 export function DisplayMyPlayers(props) {
 const gClasses = globalStyles();
+// compact: shrink Team and Bid Amount to their content
+const fit = props.compact ? { width: "1%", whiteSpace: "nowrap", paddingLeft: 8, paddingRight: 8 } : undefined;
 //console.log(props.players.length);
 return(
   <Table className="apl-nowrap">
 		<TableHead p={0}>
 			<TableRow key="header" align="center">
-        <TableCell className={gClasses.th} p={0} align="center" style={{ whiteSpace: 'nowrap' }}>Team</TableCell>
+        <TableCell className={gClasses.th} p={0} align="center" style={{ whiteSpace: 'nowrap', ...fit }}>Team</TableCell>
         <TableCell className={gClasses.th} p={0} align="center" style={{ whiteSpace: 'nowrap' }}>Player Name</TableCell>
-        <TableCell className={gClasses.th} p={0} align="center" style={{ whiteSpace: 'nowrap' }}>Bid Amount</TableCell>      
+        <TableCell className={gClasses.th} p={0} align="center" style={{ whiteSpace: 'nowrap', ...fit }}>Bid Amount</TableCell>      
 			</TableRow>
 		</TableHead>
 		<TableBody p={0}>
 			{props.players.map(item => {
 			return (
 				<TableRow key={item.playerName}>
-				<TableCell className={gClasses.td} p={0} align="center" ><ShowTeamImage teamName={item.team} size={26} /></TableCell> 
+				<TableCell className={gClasses.td} p={0} align="center" style={fit} ><ShowTeamImage teamName={item.team} size={26} /></TableCell> 
 				{/* <TableCell className={gClasses.td} p={0} align="center" >{item.team}</TableCell>*/}
 				<TableCell className={gClasses.td} p={0} align="center" >{item.playerName}</TableCell>
-				<TableCell className={gClasses.td} p={0} align="center" >{item.bidAmount}</TableCell>
+				<TableCell className={gClasses.td} p={0} align="center" style={fit} >{item.bidAmount}</TableCell>
 				</TableRow>
 			)})}
 		</TableBody> 

@@ -99,7 +99,7 @@ export default createMuiTheme({
         fontFamily: display,
         fontWeight: 700,
         letterSpacing: ".03em",
-        textTransform: "uppercase",
+        textTransform: "none",
         fontSize: ".78rem",
         borderBottom: `2px solid #F28C28`,
       },

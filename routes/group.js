@@ -255,6 +255,8 @@ router.get('/setauctionstatus/:groupid/:newstate', async function (req, res, nex
   var { groupid, newstate } = req.params;
   var stateReq = newstate.toUpperCase().substring(0,3);
 
+  console.log(stateReq);
+  
   var gdoc = await IPLGroup.findOne({ gid: groupid, enable: true});
   if (!gdoc) { 
     senderr(res,621, `Invalid group ${groupid}`); 
@@ -278,8 +280,8 @@ router.get('/setauctionstatus/:groupid/:newstate', async function (req, res, nex
       newstate = "RUNNING";
       sendStatusToClient(gdoc.gid, newstate);
       const playerList = await Player.find({tournament: gdoc.tournament});
-			//console.log(playerList);
-			//console.log(gdoc);
+      console.log(playerList);
+		console.log(gdoc);
       const balanceDetails = await fetchBalance(groupid);
       // const socket = app.get("socket");
       // console.log(playerList[0]);
@@ -1061,7 +1063,7 @@ router.get('/default/:myUser', async function (req, res, next) {
   // get user rec
   var userRec = await User.findOne({uid: myUser});
   if (!userRec) { senderr(res,623, "Invalid user"); return; }
-	//console.log (userRec);
+	console.log (userRec);
 	
   var myGmRec;
   if (userRec.defaultGroup > 0)
@@ -1069,19 +1071,27 @@ router.get('/default/:myUser', async function (req, res, next) {
   else
     myGmRec = await GroupMember.find({uid: myUser}).limit(-1).sort({ "gid": -1 });
 	
-	//console.log("Gmrec", myGmRec);
+	console.log("Gmrec", myGmRec);
 	
-  var myData = {uid: myUser, gid: 0, displayName: "", groupName: "", tournament: "", admin: false};
+  var myData = {uid: myUser, gid: 0, displayName: "", groupName: "", tournament: "", sports: "", admin: false};
   if (myGmRec.length > 0) {
     console.log(myGmRec[0].gid);
     var myGroup = await IPLGroup.findOne({gid: myGmRec[0].gid});
 		console.log(myGroup);
-    myData.gid = myGmRec[0].gid;
-    myData.userName = userRec.displayName;
-    myData.displayName = myGmRec[0].displayName;
-    myData.groupName = myGroup.name;
-    myData.tournament = myGroup.tournament;
-    myData.admin = (myUser == myGroup.owner);
+		// Confirm the group record of deafult group is available.
+		if (myGroup) {
+			console.log("found one");
+			myData.gid = myGmRec[0].gid;
+			myData.userName = userRec.displayName;
+			myData.displayName = myGmRec[0].displayName;
+			myData.groupName = myGroup.name;
+			myData.tournament = myGroup.tournament;
+			myData.sports = myGroup.sports;
+			myData.admin = (myUser == myGroup.owner);
+		}
+		else {
+			console.log("Not FOund");
+		}
   } 
   // console.log(myData);
   sendok(res,myData);
@@ -1240,6 +1250,13 @@ router.get('/stat/:groupId', async function (req, res, next) {
 
   var { groupId } = req.params;
 
+	console.log("dwqdwqdwqdqwdwwwwwwwwwwwwwwwwwwwwwwwwwwwww");
+	// 15-Feb-2025  Check if group member
+	if ((groupId == '0') || (groupId == 0)) {
+	  console.log("Group Id is 0");
+	  sendok(res, {members: {}, stat: {}, teams: {}} );
+	  return;
+	}
 	// get all players auctioned by this group
 	let allAuctions = await akshuGetAuction(groupId)
 	let allPids = _.map(allAuctions, 'pid');
@@ -1256,6 +1273,130 @@ router.get('/stat/:groupId', async function (req, res, next) {
 	//console.log(playerScores[0]);
 	
 	// now check the scores for Maximum run and add to record where sid is 0
+	let mymaxrunwkt = playerScores.filter(x => x.sid === MaxRunMid);
+	//console.log(mymaxrunwkt);
+	for(var ppp=0; ppp< mymaxrunwkt.length; ++ppp) {
+		var maxplayer = playerScores.find( x => x.sid === 0  && x.pid === mymaxrunwkt[ppp].pid);
+		//console.log(maxplayer);
+		if (maxplayer) {
+			maxplayer.score += mymaxrunwkt[ppp].score;
+			maxplayer.maxTouramentRun = mymaxrunwkt[ppp].maxTouramentRun;
+		}
+	}
+	
+	// now check the scores for Max wicket and add to record where sid is 0
+	mymaxrunwkt = playerScores.filter(x => x.sid === MaxWicketMid)
+	console.log(mymaxrunwkt);
+	for(var ppp=0; ppp< mymaxrunwkt.length; ++ppp) {
+		var maxplayer = playerScores.find( x => x.sid === 0  && x.pid === mymaxrunwkt[ppp].pid);
+		if (maxplayer) {
+			maxplayer.score += mymaxrunwkt[ppp].score;
+			maxplayer.maxTouramentWicket = mymaxrunwkt[ppp].maxTouramentWicket;
+		}
+		//console.log(maxplayer);
+	}
+	
+	//console.log(mymaxrunwkt);
+	//console.log(maxplayer);
+	
+	// now remove these 2 record of max run and max wicket. No more required
+	playerScores = playerScores.filter(x => x.sid === 0);
+	//for(var ars=0; ars<playerScores.length; ++ars) {
+	//	console.log(playerScores[ars].manOfTheMatch);
+	//}
+	// Add multiplying factor for captions and vice captains. Add bonus 
+	let allCaptains = await Captain.find({gid: groupId}, {captain: 1, viceCaptain: 1});
+	allCaptains.forEach ( capRec => {
+		let tmpRec = playerScores.find(x => x.pid === capRec.captain);
+		if (tmpRec) {
+			tmpRec.score += tmpRec.run*BonusRun["T20"]*(Captain_MultiplyingFactor-1) + tmpRec.wicket*BonusWkt["T20"]*(Captain_MultiplyingFactor-1)
+			tmpRec.playerName += "-C";
+			//console.log(tmpRec);
+		}
+		tmpRec = playerScores.find(x => x.pid === capRec.viceCaptain);
+		if (tmpRec) {
+			//console.log(tmpRec);
+			tmpRec.score += tmpRec.run*BonusRun["T20"]*(ViceCaptain_MultiplyingFactor-1) + tmpRec.wicket*BonusWkt["T20"]*(ViceCaptain_MultiplyingFactor-1)
+			tmpRec.playerName += "-VC";
+		}
+	});
+	
+	
+	
+	//playerScores.forEach( ps => {
+	//	let tmp = allAuctions.find(x => x.pid === ps.pid);
+	//	ps["team"] = tmp.team;
+	//	console.log(ps);
+	//});
+	
+	// update bid amount 
+	allAuctions.forEach( p => {
+		let tmpRec = playerScores.find(x => x.pid === p.pid);
+		if (tmpRec) tmpRec.playerName += " (Bid: " + p.bidAmount + ")";
+	});
+	
+	let allGroupMembers = await akshuGetGroupMembers(groupId);
+	allGroupMembers =  _.map(allGroupMembers, o => _.pick(o, ['uid', 'displayName']));
+	allGroupMembers.forEach( gm => {
+		gm["pidList"] = _.map(allAuctions.filter(x => x.uid === gm.uid), 'pid');
+		// now also provide the team in pislist
+		//gm["pidList"] = _.map(allAuctions.filter(x => x.uid === gm.uid), o => _.pick(o, ['pid', 'team']));
+		gm["totalScore"] = _.sumBy(playerScores.filter(x => gm["pidList"].includes(x.pid)), 'score');
+		//console.log(gm);
+	});
+	allGroupMembers = _.sortBy(allGroupMembers, 'totalScore').reverse();
+
+	
+	// send back details
+	sendok(res, {members: allGroupMembers, stat: playerScores, teams: allTeams} )
+});
+
+
+router.get('/playerstat/:tournament/:gid/:uid/:pid', async function (req, res, next) {
+  
+  setHeader(res);
+
+  var {tournament, gid, uid, pid}=req.params;
+	pid = Number(pid);
+	
+	let Stat = mongoose.model(tournament, StatSchema);
+  let playerScores = await Stat.find({ pid: pid, score: {$ne: 0} }, {_id: 0, playerName: 0, pid: 0, __v: 0} );		//.sort({playerName: 1});
+	//console.log(playerScores);
+	var myMids = _.map(playerScores, 'mid');
+	console.log(myMids);
+	var mymatches = await CricapiMatch.find( {mid: {$in: myMids} }, 
+		{ _id: 0, cricMid: 0, tournament: 0, weekday: 0, 
+		squad: 0, matchStarted: 0, matchEnded: 0, matchEndTime: 0, weekDay: 0, __v: 0 } )
+		.sort({ "matchStartTime": -1 });
+	console.log(mymatches.length);
+	// Now get Captian, VC details
+	var capRec = await Captain.findOne({gid: gid, uid: uid}, {_id: 0, __v: 0, captainName: 0, viceCaptainName: 0, gid: 0, uid: 0} );
+	var myMF = 0;
+	if (playerScores.length > 0) {
+		if (capRec) {
+			if (pid === capRec.captain)
+				myMF = Captain_MultiplyingFactor - 1;
+			else if (pid === capRec.viceCaptain)
+				myMF = ViceCaptain_MultiplyingFactor -1;
+		}
+		var matchType = mymatches[0].type;
+		console.log(capRec);
+		console.log(myMF);
+		console.log(matchType);
+		for(var i=0; i < playerScores.length; ++i) {
+			//if (i== 0) console.log(playerScores[i]);
+			playerScores[i].score += playerScores[i].run * myMF;
+			playerScores[i].score += playerScores[i].wicket * BonusWkt[matchType] * myMF;
+			//playerScores[i].manOfTheMatch = playerScores[i].manOfTheMatch ? 1 : 0;
+			// for testing myMF = 1;
+			//console.log(playerScores[i]);
+			console.log(BonusWkt[matchType] * myMF);
+		}
+	}
+	sendok(res, {score: playerScores, matches: mymatches }); 
+	
+	return;
+	
 	let mymaxrunwkt = playerScores.find(x => x.sid === MaxRunMid)
 	if (mymaxrunwkt) {
 		var maxplayer = playerScores.find( x => x.sid === 0  && x.pid === mymaxrunwkt.pid);
@@ -1331,7 +1472,6 @@ router.get('/stat/:groupId', async function (req, res, next) {
 	// send back details
 	sendok(res, {members: allGroupMembers, stat: playerScores, teams: allTeams} )
 });
-
 
 
 

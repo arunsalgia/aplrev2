@@ -259,6 +259,18 @@ router.get('/arun/:tournamentName', async function(req, res, next) {
   sendok(res, "Checking done");
 });
 
+router.get('/setstarted/:tournamentName', async function(req, res, next) {
+  // TournamentRes = res;
+  setHeader(res);
+  if (!db_connection) { senderr(res, DBERROR, ERR_NODB); return; }
+
+  var {tournamentName} = req.params;
+  console.log("TOurnament started called");
+	tournamentName = tournamentName.toUpperCase();
+	await updateTournamentStarted(tournamentName);
+  sendok(res, "Done");
+});
+
 async function sendTournamentStatus(tname, started)
 {
     tname = tname.toUpperCase();

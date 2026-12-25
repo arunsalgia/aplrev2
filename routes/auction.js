@@ -310,6 +310,26 @@ function sendNewBidToClient(groupRec) {
   });
 }
 
+function sendSoldStartToClient(groupRec) {
+  var myList = _.filter(masterConnectionArray, x => x.gid == groupRec.gid && x.page === "AUCT");
+  //console.log(myList);
+  myList.forEach(x => {
+	  console.log("Sending message to", x.gid, x.uid);
+    io.to(x.socketId).emit('soldStart', {countDown: 0});
+  });
+	console.log("soldStart All DOne");
+}
+
+function sendSoldCancelToClient(groupRec) {
+  var myList = _.filter(masterConnectionArray, x => x.gid == groupRec.gid && x.page === "AUCT");
+  //console.log(myList);
+  myList.forEach(x => {
+	  console.log("Sending message to", x.gid, x.uid);
+    io.to(x.socketId).emit('soldCancel', {countDown: 0});
+  });
+	console.log("soldCancel All DOne");
+}
+
 function sendCountDownToClient(groupRec, count) {
   //console.log(connectionArray);
   //console.log(groupRec);
@@ -320,6 +340,27 @@ function sendCountDownToClient(groupRec, count) {
     io.to(x.socketId).emit('countDown', {countDown: count});
   });
 }
+
+router.get('/soldstart/:groupId', async function (req, res, next) {
+	setHeader(res);
+	var {groupId }=req.params;
+	console.log("======================**********************=============== Revcived sold start for gid " + groupId);
+  groupId = Number(groupId);
+	let myGroup = await akshuGetGroup(groupId);
+  sendSoldStartToClient(myGroup);
+  sendok(res, "Done");
+});
+
+router.get('/soldcancel/:groupId', async function (req, res, next) {
+	setHeader(res);
+	var {groupId }=req.params;
+	console.log("======================**********************=============== Revcived sold cancel for gid " + groupId);
+  groupId = Number(groupId);
+	let myGroup = await akshuGetGroup(groupId);
+  sendSoldCancelToClient(myGroup);
+  sendok(res, "Done");
+});
+
 
 router.get('/countdown/:groupId/:count', async function (req, res, next) {
   setHeader(res);

@@ -25,7 +25,7 @@ import globalStyles from "assets/globalStyles";
 
 const vcPrefix = "vicecaptain-"
 const cPrefix = "captain-"
-
+var firsTime = true;
 
 export default function Captain() {
     //const classes = useStyles();
@@ -38,13 +38,14 @@ export default function Captain() {
     const [tournamentStated, setTournamentStarted] = useState(false);
     const [registerStatus, setRegisterStatus] = useState(0);
     const [timeLeft, setTimeLeft] = useState(0);
-    const [firstTime, setFirstTime] = useState(true);
+    //const [firstTime, setFirstTime] = useState(true);
 		var myGid = localStorage.getItem("gid");
 		var myUid = localStorage.getItem("uid");
 		//console.log(myGid, myUid);
-		var firsTime = true;
+		
 
     useEffect(() => {
+			//console.log(firsTime);
 			async function getTeam(gid, uid) {
 				try {
 					var myUrl = `${process.env.REACT_APP_AXIOS_BASEPATH}/user/myteamwos/${gid}/${uid}`;
@@ -74,10 +75,12 @@ export default function Captain() {
 				try {
 					var response = await axios.get(`${process.env.REACT_APP_AXIOS_BASEPATH}/group/gamestarted/${localStorage.getItem("gid")}`);
 					if (response.data > 0) {
-						// console.log("GT0");
+						console.log("GT0");
+            console.log(response.data);
 						setTournamentStarted(false);
 						setTimeLeft(response.data)
 					} else {
+            console.log("LT0");
 						setTournamentStarted(true);
 					}				
 				} catch (e) {
@@ -99,8 +102,10 @@ export default function Captain() {
 				}
 				firsTime = false;
 			}
-			if (timeLeft > 0)
-				setTimeout(() => setTimeLeft(timeLeft-1), 1000);
+			if (timeLeft > 0) {
+				let dummy = 0;
+				setTimeout(() => setTimeLeft(timeLeft-5), 5000);
+			} 
 			else
 				setTournamentStarted(true);
     }, [timeLeft])
@@ -134,12 +139,16 @@ export default function Captain() {
 
 
     function handleSelectedCaptain(newCap) {
-        setRegisterStatus(0);
-        if (!tournamentStated) {
-            if (newCap === selectedViceCaptain)
-                SetSelectedViceCaptain("");
-            SetSelectedCaptain(newCap);
-        }
+			console.log(selectedCaptain);
+			console.log(newCap);
+			console.log(selectedViceCaptain);
+			if (!tournamentStated) {
+				if (newCap === selectedViceCaptain) {
+						SetSelectedViceCaptain("");
+				}
+				SetSelectedCaptain(newCap);
+			}
+			//setRegisterStatus(0);
     };
 
     function handleSelectedViceCaptain(newViceCap) {

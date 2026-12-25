@@ -58,6 +58,7 @@ import modalStyles from 'assets/modalStyles';
 
 import VsButton from "CustomComponents/VsButton"; 
 import VsCancel from "CustomComponents/VsCancel";
+import RoleIcon from 'CustomComponents/RoleIcons';
 
 import { uniqBy } from 'lodash';
 
@@ -161,8 +162,8 @@ const useStyles = makeStyles((theme) => ({
         spacing: 0,
         align: "center",
         padding: "none",
-        backgroundColor: 'transparent', 
-        color: '#10293B', 
+        backgroundColor: '#EEEEEE', 
+        color: deepOrange[700], 
         // border: "1px solid black",
         fontWeight: theme.typography.fontWeightBold,
       },
@@ -216,6 +217,12 @@ function leavingAuction(myConn) {
 let arunCancel = false;
 let MAXCOUNTDOWN = parseInt(process.env.REACT_APP_AUCTIONCOUNTDOWN);
 
+let userCancelSold = false;  
+function setUserCancelSold(newSts) { 
+	userCancelSold = newSts;  
+	//console.log("New calel ctstaus******************************   " + userCancelSold);
+}
+
 
 export default function Auction() {
 		const gClasses = globalStyles();
@@ -233,7 +240,7 @@ export default function Auction() {
     const [bowlingStyle, setBowlingStyle] = useState("");
     const [bidPaused, setBidPaused] = useState(true);
   
-    const [expandedRole, setExpandedRole] = useState("");
+    const [expandedRole, setExpandedRole] = useState("Batsman");
     
     const [bidAmount, setBidAmount] = useState(0);
     const [bidUser, setBidUser] = useState("");
@@ -249,7 +256,6 @@ export default function Auction() {
     const [myBalanceAmount, setMyBalanceAmount] = useState(0);
     const [countDown, setCountDown] = useState(0);
     const [noPlayerMessage, setNoPlayerMessage] = React.useState("");
-
 
     const [soldDrawer, setSoldDrawer] = React.useState("");
     const [infoDrawer, setInfoDrawer] = React.useState("");
@@ -325,7 +331,26 @@ export default function Auction() {
           console.log(`auction status: ${newAuctionStatus}`);
           setAuctionStatus(newAuctionStatus);
         });
+				
+				
+				sockConn.on("soldStart", (newAuctionStatus) => {
+					console.log("Received sold start =============");
+					setUserCancelSold(false);
+					setBidPaused(true);
+					setSoldDrawer("SOLD");
+          console.log("Sold start");					
+        });
 
+				sockConn.on("soldCancel", (newAuctionStatus) => {
+					console.log("Received calcel sold=============");
+					setUserCancelSold(true);
+					setBidPaused(false);
+          //arunCancel = false;
+					setSoldDrawer("");
+          console.log("Cancel Sold");
+        });
+				
+				
         sockConn.on("noPlayer", (message) => {
           console.log(`Rcbd no player aauction status`);
           setNoPlayerMessage("All players purchased during Auction");
@@ -333,13 +358,11 @@ export default function Auction() {
         });
 
         sockConn.on("countDown", (message) => {
+						//console.log("Countdown " + userCancelSold);
+					  if (userCancelSold) return;
             console.log(message);
             let myCountdown = message.countDown;
-            if (localStorage.getItem("admin").toLowerCase() === "true") {
-                //console.log("Cancel", arunCancel, message.countDown);
-                if (arunCancel) 
-                    myCountdown = 0;
-            }
+						//console.log(myCountdown);
 						if (myCountdown > 0) setSoldDrawer("SOLD");
 						else                 setSoldDrawer("");
 						
@@ -357,12 +380,17 @@ export default function Auction() {
         sockConn.on("bidOver", (myrec) => {
           console.log("bid over received");
           console.log(myrec);
+					setSoldDrawer("");
           DisplayBidOverMsg(`${myrec.playerName} successfully purchased by ${myrec.userName}`);
           setInterested(true);
+					
         });
+				
         sockConn.on("newBid", (grec) => {
             console.log("---------------- new bid");
-            arunCancel = true;
+						setUserCancelSold(false);
+						
+            //arunCancel = true;
             setCountDown(0);        
             setBidAmount(grec.auctionBid);
             setBidUser(grec.currentBidUser);
@@ -465,53 +493,54 @@ export default function Auction() {
         }
     }
 
-    async function sellplayer(count) {
-        if (count === MAXCOUNTDOWN) {
-            setSoldDrawer("SOLD");
-            setBidPaused(true);
-            arunCancel = false;
-        } else {
-            if (arunCancel) { 
-                count = 0; 
-                setSoldDrawer("");
-                //arunCancel = false;  
-                setCountDown(0) 
-            }
-        }
-    
+    async function sellplayer(count, tellOthers=false) {
+
+			if (tellOthers) {
+				console.log("Tell Others");
+				try {
+					await axios.get(`${process.env.REACT_APP_AXIOS_BASEPATH}/auction/soldstart/${localStorage.getItem("gid")}`);
+        } catch (e) {
+            console.log("Unable to send countdown");
+            console.log(e);
+        }  
+				//arunCancel = false;	
+			}
+			console.log(userCancelSold);
+			
+			// if cancel Sold then no action
+			if (userCancelSold)  {     //if (arunCancel) { 
+				count = 0; 
+				setSoldDrawer("");
+				//arunCancel = false;  
+				setCountDown(0);
+				//return;
+			}
+			else if (count == 0) {
+				//console.log("time to send sell message");
+				setSoldDrawer("");
+				await finallySellPlayer();
+			}
+			else {
+				
         try {
             await axios.get(`${process.env.REACT_APP_AXIOS_BASEPATH}/auction/countdown/${localStorage.getItem("gid")}/${count}`);
-            if (count > 0) setTimeout(() => sellplayer(count-1), 1000);
-            else  {
-                if (arunCancel) {
-                    setSoldDrawer("");
-                    setBidPaused(false);
-                    arunCancel = false;
-                } else {
-                    //console.log("time to send sell message");
-                    setSoldDrawer("");
-                    await finallySellPlayer();
-                }
-                
-            }
+            setTimeout(() => sellplayer(count-1), 1000);
         } catch (e) {
             console.log("Unable to send countdown");
             console.log(e);
             setBidPaused(false);
+						setSoldDrawer("");
             setCountDown(0);
         }
-    }
+			}
+		}
 
     function handleAuctionOver() {
 			console.log("Over pressed");
 		  openModal(); 
     }
 
-    async function handleAuctionOverConfirm() {
-      console.log("Call Here");
-      closeModal();
-      return;
-      
+    async function handleAuctionOverConfirm() {      
         const response = await axios.get(`${process.env.REACT_APP_AXIOS_BASEPATH}/group/setauctionstatus/${localStorage.getItem("gid")}/OVER`);
         if (response.data) {
 					closeModal();
@@ -554,7 +583,7 @@ export default function Auction() {
                   </Typography>
                 </GridItem>
                 <GridItem xs={4} sm={4} md={3} lg={3} >
-                  <VsButton name={(interested) ? "Not Interested" : "Interested"} align="center" onClick={toggleInterested} />
+                  <VsButton name={(interested) ? "Uninterested" : "Interested"} align="center" onClick={toggleInterested} />
                 </GridItem>
                 <GridItem xs={12} sm={12} md={12} lg={12} >
                     <ShowPlayerAvatar pName={playerName} pImage={playerImage} pTeamLogo={team} /> 
@@ -572,7 +601,7 @@ export default function Auction() {
         //var inPageCount = inPageData.length;
         //console.log(inPageData);
         var notInterrestedCount = inPageData.filter(x => x.interested == false).length;
-        console.log(notInterrestedCount);
+        //console.log(notInterrestedCount);
         var myText = (notInterrestedCount > 0) ? `${notInterrestedCount}/${totalMembers} not interested` : "All are interested";
         var myInfo = "";
         if (notInterrestedCount > 0)
@@ -583,7 +612,7 @@ export default function Auction() {
         }
         return (
           <div align="center" className={gClasses.root}>
-            <Grid container justify="center" alignItems="center" >
+            <Grid container justifyContent="center" alignItems="center" >
               <GridItem xs={1} sm={1} md={3} lg={3} />
               <GridItem xs={7} sm={7} md={6} lg={6} >
                 <Typography align="center" >
@@ -594,7 +623,7 @@ export default function Auction() {
                 </Typography>
               </GridItem>
               <GridItem xs={4} sm={4} md={3} lg={3} >
-                <VsButton name={(interested) ? "Not Interested" : "Interested"} align="center" onClick={toggleInterested} />
+                <VsButton name={(interested) ? "Uninterested" : "Interested"} align="center" onClick={toggleInterested} />
               </GridItem>
               <GridItem xs={12} sm={12} md={12} lg={12} >
                 <ShowPlayerAvatar pName={playerName} pImage={playerImage} pTeamLogo={team} /> 
@@ -614,43 +643,29 @@ export default function Auction() {
     }
 
     function ShowPlayerAvatar(props) {
-        if (props.pTeamLogo === "") return null;
-    
-        // let myTeam = `${process.env.PUBLIC_URL}/${props.pTeamLogo}.JPG`
-        // myTeam = myTeam.replaceAll(" ", "");
-        let myTeam = getImageName(props.pTeamLogo);    
-        //console.log("Team", myTeam);
-
-        return (
-            <div key="playerInfo">
-                <Card profile>                    
-                    <CardAvatar profile>
-										{/*<img src={props.pImage} alt="..." />*/}
-                    </CardAvatar>
-                    <CardBody profile>
-                        {/* <h6 className={classes.cardTitle}>{props.pName}</h6> */}
-													{/*<h6 className={classes.hdrText}>{props.pName}</h6>*/}
-												<br />
-												<Typography className={gClasses.info22}>{props.pName}</Typography>
-                        <Grid container justify="center" alignItems="left">
-													<GridItem xs={4} sm={4} md={4} lg={4} direction="column" align="left" style={{ display: "flex", justifyContent: "flex-end" }}>
-                            <Avatar variant="square" src={myTeam} className={classes.medium} />
-														<Typography className={gClasses.info10}>{props.pTeamLogo}</Typography>
-													</GridItem>
-													<GridItem justifyContent="flex-end" xs={8} sm={8} md={8} lg={8} direction="column" align="left" style={{ display: "flex", justifyContent: "flex-end" }}>
-														<Typography className={gClasses.info18Bold}>Player Info</Typography>
-														<Typography className={gClasses.info2}>Role: {role}</Typography>
-														<Typography className={gClasses.info2}>Batting: {battingStyle}</Typography>
-														<Typography className={gClasses.info2}>Bowling: {bowlingStyle}</Typography>
-													</GridItem>
-                        </Grid>
-                        <div align="center">
-                        </div>
-                    </CardBody>
-                </Card>
-            </div>
-        );
-    }
+		if (props.pTeamLogo === "") return null;
+		const details = [["Role", role], ["Batting", battingStyle], ["Bowling", bowlingStyle]];
+		return (
+			<div key="playerInfo" className="apl-card" style={{maxWidth: 520, margin: "12px auto", padding: 0, overflow: "hidden", textAlign: "left"}}>
+				<div style={{display: "flex", alignItems: "center", gap: 16, padding: 16,
+					background: "linear-gradient(135deg, var(--apl-pitch), var(--apl-pitch-light))", color: "var(--apl-night)"}}>
+					<div style={{width: 76, height: 76, flexShrink: 0, borderRadius: "50%", background: "#fff",
+						display: "flex", alignItems: "center", justifyContent: "center", border: "3px solid var(--apl-gold)"}}>
+						<Avatar variant="square" src={getImageName(props.pTeamLogo)} alt={props.pTeamLogo} style={{width: 50, height: 50}} />
+					</div>
+					<div style={{minWidth: 0}}>
+						<div style={{fontFamily: "var(--apl-display)", fontSize: 26, fontWeight: 700, lineHeight: 1.15}}>{props.pName}</div>
+						<div style={{fontSize: 14, marginTop: 4}}>{props.pTeamLogo}</div>
+					</div>
+				</div>
+				<div style={{padding: "12px 16px", fontSize: 14, color: "var(--apl-ink)"}}>
+					{details.map(([label, value]) =>
+						<div key={label} style={{padding: "3px 0"}}>{label}: {value || "-"}</div>
+					)}
+				</div>
+			</div>
+		);
+	}
 
   function DisplayPlayersByRole(props) {
   var myPlayers = AuctionTableData[0].players.filter(x => x.role === props.role);
@@ -768,43 +783,32 @@ export default function Auction() {
           <Typography className={gClasses.patientInfo2Blue} >{`Balance amount: ${myBalance}`}</Typography> 
           <Typography className={gClasses.info2} >{`${myPurchaseCount} players purchased.`}</Typography>
           <Typography className={gClasses.info2} >{`Maximum ${maxPlayers} players can be purchased.`}</Typography>
-           <Accordion key="Batsman" expanded={expandedRole === "Batsman"} onChange={() => handleAccordionChange("Batsman")}>
-              <AccordionSummary className={gClasses.whiteAccordian} key={"ASS"+"Batsman"} expandIcon={<ExpandMoreIcon />} aria-controls="panel1a-content" id="panel1a-header">
-                <Typography className={gClasses.patientInfo2}>{"Batsman ( " + allBatsman.length + " player(s) )"}</Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <DisplayMyPlayers players={allBatsman} />
-              </ AccordionDetails>
-            </Accordion>
-            <Accordion key="Bowler" expanded={expandedRole === "Bowler"} onChange={() => handleAccordionChange("Bowler")}>
-              <AccordionSummary  className={gClasses.whiteAccordian} key={"ASS"+"Bowler"} expandIcon={<ExpandMoreIcon />} aria-controls="panel1a-content" id="panel1a-header">
-                <Typography className={gClasses.patientInfo2}>{"Bowler ( " + allBowler.length + " player(s) )"}</Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <DisplayMyPlayers players={allBowler} />
-              </ AccordionDetails>
-            </Accordion>
-            <Accordion key="AllRounder" expanded={expandedRole === "AllRounder"} onChange={() => handleAccordionChange("AllRounder")}>
-              <AccordionSummary  className={gClasses.whiteAccordian} key={"ASS"+"AllRounder"} expandIcon={<ExpandMoreIcon />} aria-controls="panel1a-content" id="panel1a-header">
-                <Typography className={gClasses.patientInfo2}>{"AllRounder ( " + allAllRounder.length + " player(s) )"}</Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <DisplayMyPlayers players={allAllRounder} />
-              </ AccordionDetails>
-            </Accordion>              
-            <Accordion  key="Wk" expanded={expandedRole === "Wk"} onChange={() => handleAccordionChange("Wk")}>
-              <AccordionSummary  className={gClasses.whiteAccordian} key={"ASS"+"Wk"} expandIcon={<ExpandMoreIcon />} aria-controls="panel1a-content" id="panel1a-header">
-                <Typography className={gClasses.patientInfo2}>{"WK ( " + allWk.length + " player(s) )"}</Typography>
-              </AccordionSummary>
-              <AccordionDetails>
-                <DisplayMyPlayers players={allWk} />
-              </ AccordionDetails>
-            </Accordion>              
+          <div className="apl-roletabs" role="tablist" aria-label="Player role">
+            {[["Batsman", "Batsman", allBatsman], ["Bowler", "Bowler", allBowler],
+              ["AllRounder", "All Rounder", allAllRounder], ["Wk", "Wicket Keeper", allWk]].map(([key, label, list]) =>
+              <button key={key} type="button" role="tab" aria-selected={expandedRole === key}
+                className={"apl-rolebtn" + (expandedRole === key ? " apl-rolebtn--active" : "")}
+                onClick={() => setExpandedRole(key)}>
+                <RoleIcon role={key} size={key === "Batsman" ? 40 : 44} label={label} />
+                <span className="apl-rolebtn-label">{label}</span>
+                <span className="apl-rolebtn-count">{list.length}</span>
+              </button>
+            )}
+          </div>
+          <div className="apl-rolepanel">
+            {(() => {
+              const shown = {Batsman: allBatsman, Bowler: allBowler, AllRounder: allAllRounder, Wk: allWk}[expandedRole];
+              return shown.length === 0
+                ? <div className="apl-card apl-empty">No players</div>
+                : <TableContainer><DisplayMyPlayers players={shown} compact /></TableContainer>;
+            })()}
+          </div>              
         </div>
         );
     }
 
     async function handleMyBid(newBid) {
+			  //setUserCancelSold(false);
         var value = parseInt(newBid) + parseInt(bidAmount);
         let myURL=`${process.env.REACT_APP_AXIOS_BASEPATH}/auction/nextbid/${localStorage.getItem("gid")}/${localStorage.getItem("uid")}/${playerId}/${value}`;
         try {
@@ -820,7 +824,7 @@ export default function Auction() {
     function DisplayCurrentBidDetails(props) {
      //console.log(props.name, props.value);
     return (
-    <Grid align="center"m={1} p={1} container justify="center" alignItems="center" >
+    <Grid align="center"m={1} p={1} container justifyContent="center" alignItems="center" >
 			<GridItem xs={2} sm={2} md={3} lg={3} />
       <GridItem style={{backgroundColor: "#FFFFFF"}}  xs={8} sm={8} md={6} lg={6} >
         <Typography className={gClasses.info14Bold}  >Current Bid Amount: {props.value}</Typography>
@@ -886,7 +890,7 @@ export default function Auction() {
                     <BidButton value="NAME"/>
             </div>*/}
                 <DisplayCurrentBidDetails  name={bidUser} value={bidAmount} />
-                <Grid className={classes.bidButton} m={1} p={1} container justify="center" alignItems="center" >
+                <Grid className={classes.bidButton} m={1} p={1} container justifyContent="center" alignItems="center" >
 								<GridItem xs={12} sm={12} md={12} lg={12} >
                     <br />
                 </GridItem>
@@ -906,7 +910,7 @@ export default function Auction() {
                     <br />
                 </GridItem>
                 </Grid>
-                <Grid className={classes.bidButton} m={1} p={1} container justify="center" alignItems="center" >
+                <Grid className={classes.bidButton} m={1} p={1} container justifyContent="center" alignItems="center" >
                 <GridItem xs={3} sm={3} md={3} lg={3} >
                     <BidButton value="25" />
                 </GridItem>
@@ -929,9 +933,10 @@ export default function Auction() {
 			if (localStorage.getItem("admin").toLowerCase() !== "true") return null;
 			return(
 			<div align="center">
-				<Button variant="contained" color="primary" size="large" className={classes.button} onClick={handleAuctionOver}>
+			{/*<Button variant="contained" color="primary" size="large" className={classes.button} onClick={handleAuctionOver}>
 					AUCTION OVER
-				</Button>
+			</Button>*/}
+				<VsButton name="Auction Over" align="center" onClick={handleAuctionOver} />
 			</div>
 			); 
     }
@@ -944,7 +949,7 @@ export default function Auction() {
             return(
             <div align="center" key="playerAuctionButton">
 						<br />
-            <Grid className={classes.bidButton} m={1} p={1} container justify="center" alignItems="center" >
+            <Grid className={classes.bidButton} m={1} p={1} container justifyContent="center" alignItems="center" >
             <GridItem xs={2} sm={2} md={2} lg={2} />
             <GridItem xs={4} sm={4} md={4} lg={4} >
 							{/*<Button
@@ -957,7 +962,7 @@ export default function Auction() {
 									onClick={() => sellplayer(MAXCOUNTDOWN)}>
 									SOLD
 							</Button>*/}
-							<VsButton name="Sold" disabled={((bidAmount === 0) || (bidPaused === true))} onClick={() => sellplayer(MAXCOUNTDOWN)} />
+							<VsButton name="Sold" disabled={((bidAmount === 0) || (bidPaused === true))} onClick={() => sellplayer(MAXCOUNTDOWN, true)} />
             </GridItem>
             <GridItem xs={4} sm={4} md={4} lg={4} >
 							{/*<Button
@@ -1091,7 +1096,15 @@ export default function Auction() {
     }
     ***/
     
-    //console.log(infoDrawer);
+		async function sendCancelSold() {
+			console.log("About to cancel");
+			let myURL=`${process.env.REACT_APP_AXIOS_BASEPATH}/auction/soldcancel/${localStorage.getItem("gid")}`;
+			console.log(myURL);
+			await axios.get(myURL);
+			console.log("Success");
+		}
+		
+    //console.log(soldDrawer);
     return (
 		<div align="center">
 			<DisplayPageHeader headerName="AUCTION" groupName={localStorage.getItem("groupName")} tournament={localStorage.getItem("tournament")}/>
@@ -1142,14 +1155,14 @@ export default function Auction() {
       <DisplayCancel onCancel={() => setSoldDrawer("")} />
       <ShowCountDown />
     </Drawer>*/}
-    <Modal isOpen={soldDrawer == "SOLD"} onAfterOpen={afterOpenModal} onRequestClose={() => setSoldDrawer("")} style={modalStyles} contentLabel="Example Modal" ariaHideApp={false} >
-      <DisplayCancel onCancel={() => setSoldDrawer("")} />
+    {/*<Modal isOpen={soldDrawer == "SOLD"} onAfterOpen={afterOpenModal} onRequestClose={() => setSoldDrawer("")} style={modalStyles} contentLabel="Example Modal" ariaHideApp={false} >*/}
+		<Modal isOpen={soldDrawer == "SOLD"}  style={modalStyles} contentLabel="Example Modal" ariaHideApp={false} >
+      <DisplayCancel onCancel={sendCancelSold} />
       <ShowCountDown />
     </Modal>    
     <Modal
 				isOpen={modalIsOpen}
 				onAfterOpen={afterOpenModal}
-				onRequestClose={closeModal}
 				style={modalStyles}
 				contentLabel="Example Modal"
 				ariaHideApp={false} 

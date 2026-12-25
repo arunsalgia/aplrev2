@@ -12,8 +12,6 @@ import TableHead from '@material-ui/core/TableHead';
 import TablePagination from '@material-ui/core/TablePagination';
 import TableRow from '@material-ui/core/TableRow';
 import Typography from '@material-ui/core/Typography';
-import FormControlLabel from '@material-ui/core/FormControlLabel';
-import Radio from '@material-ui/core/Radio';
 import BlueRadio from 'components/Radio/BlueRadio';
 import { UserContext } from "../../UserContext";
 import { NoGroup, JumpButton, DisplayPageHeader, MessageToUser } from 'CustomComponents/CustomComponents.js';
@@ -187,47 +185,56 @@ export default function Captain() {
     }
 
     function ShowCaptainViceCaptain() {
-			return(
-				<Table>
-				<TableHead p={0}>
-				<TableRow key="header" align="center">
-					<TableCell className={gClasses.th} p={0} align="center">Player Name</TableCell>
-					<TableCell className={gClasses.th} p={0} align="center">Captain</TableCell>
-					<TableCell className={gClasses.th} p={0} align="center">Vice Captain</TableCell>
-				</TableRow>
-				</TableHead>
-				<TableBody p={0}>
-					{teamArray.map(x => 
-						<TableRow key={x.playerName} align="center">
-							<TableCell  className={gClasses.td} p={0} align="center" >
-								{x.playerName}
-							</TableCell>
-							<TableCell  className={gClasses.td} p={0} align="center" >
-								<FormControlLabel
-									key={cPrefix+x.playerName}
-									value={x.playerName}
-									control={<Radio color="primary" key={cPrefix+x.playerName} id={cPrefix+x.playerName} />}
-									onClick={() => handleSelectedCaptain(x.playerName)}
-									checked={selectedCaptain === x.playerName}
-									disabled={tournamentStated}
-								/>
-							</TableCell>
-							<TableCell className={gClasses.td} p={0} align="center" >
-								<FormControlLabel
-										key={vcPrefix+x.playerName}
-										value={x.playerName}
-										control={<Radio color="primary" key={vcPrefix+x.playerName} id={cPrefix+x.playerName} />}
-										onClick={() => handleSelectedViceCaptain(x.playerName)}
-										checked={selectedViceCaptain === x.playerName}
-										disabled={tournamentStated}
-								/>
-							</TableCell>
-						</TableRow>
-					)}
-				</TableBody>
-				</Table>
+        const fit = { width: "1%", whiteSpace: "nowrap", paddingLeft: 8, paddingRight: 8 };
+        const head = { textTransform: "none", fontSize: 14, fontWeight: 700, letterSpacing: 0,
+            color: "var(--apl-night)", padding: "12px 8px" };
+        const cell = { padding: "8px", fontSize: 14 };
+
+        function Pick({ label, title, active, onPick }) {
+            return (
+                <button type="button" aria-label={title} aria-pressed={active} disabled={tournamentStated} onClick={onPick}
+                    style={{ width: 40, height: 40, borderRadius: "50%", fontWeight: 700,
+                        border: "2px solid " + (active ? "var(--apl-sky-deep)" : "var(--apl-line)"),
+                        background: active ? "var(--apl-pitch)" : "#fff",
+                        color: active ? "var(--apl-night)" : "var(--apl-muted)",
+                        cursor: tournamentStated ? "default" : "pointer",
+                        opacity: tournamentStated && !active ? 0.4 : 1 }}>
+                    {label}
+                </button>
+            );
+        }
+
+        return (
+            <TableContainer className="apl-card" style={{ padding: 0, overflowX: "auto" }}>
+                <Table>
+                    <TableHead>
+                        <TableRow>
+                            <TableCell style={head}>Player Name</TableCell>
+                            <TableCell style={{ ...head, ...fit }} align="center">Captain</TableCell>
+                            <TableCell style={{ ...head, ...fit }} align="center">Vice Captain</TableCell>
+                        </TableRow>
+                    </TableHead>
+                    <TableBody>
+                        {teamArray.map(x => {
+                            const isC = selectedCaptain === x.playerName;
+                            const isVC = selectedViceCaptain === x.playerName;
+                            return (
+                                <TableRow key={x.playerName} style={{ background: isC || isVC ? "#FFF8E6" : "#fff" }}>
+                                    <TableCell style={{ ...cell, fontWeight: isC || isVC ? 700 : 400 }}>{x.playerName}</TableCell>
+                                    <TableCell style={{ ...cell, ...fit }} align="center">
+                                        <Pick label="C" title={"Captain: " + x.playerName} active={isC} onPick={() => handleSelectedCaptain(x.playerName)} />
+                                    </TableCell>
+                                    <TableCell style={{ ...cell, ...fit }} align="center">
+                                        <Pick label="VC" title={"Vice Captain: " + x.playerName} active={isVC} onPick={() => handleSelectedViceCaptain(x.playerName)} />
+                                    </TableCell>
+                                </TableRow>
+                            );
+                        })}
+                    </TableBody>
+                </Table>
+            </TableContainer>
         );
-    };
+    }
 
     function DisplayTournamentStarted() {
         if (tournamentStated) {

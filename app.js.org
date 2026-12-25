@@ -8,18 +8,21 @@ fetch = require('node-fetch');
 _ = require("lodash");
 cron = require('node-cron');
 nodemailer = require('nodemailer');
-crypto = require('crypto');
+//crypto = require('crypto');
+const crypto = require('node:crypto');
 Razorpay = require("razorpay");
 axios = require('axios');
 //import {scheduledJobs} from 'node-schedule';
 nodeSched = require('node-schedule');
 
 const { 
-  testFunc,
-} = require('./routes/playerstat'); 
+  akshuGetGroup, 
+  akshuGetGroupMembers, akshuGetGroupUsers,
+  akshuGetAuction,
+  getTournamentType,
+} = require('./routes/cricspecial'); 
 
-
-arunSchedule=0;
+//arunSchedule=0;
 SECONDS5=1;
 MINUTES10=600;
 //aruncron=SECONDS5;
@@ -29,11 +32,12 @@ SPECIAL_TOURNAMENT = "";
 
 //  cc301267-8a6c-4840-87ff-b7c43ce10bc4
 
-nextScheduleTime =  new Date();
-nextScheduleTime.setSeconds(nextScheduleTime.getSeconds()+arunSchedule);
-console.log(nextScheduleTime);
-schedJob = null;
+//nextScheduleTime =  new Date();
+//nextScheduleTime.setSeconds(nextScheduleTime.getSeconds()+arunSchedule);
+//console.log(nextScheduleTime);
+//schedJob = null;
 
+/*
 function updateSchedule(value) {
     if (value > 0) {
       //console.log("VAL > 0");
@@ -54,7 +58,7 @@ function updateSchedule(value) {
     }
 }
 
-
+*/
 
 RAZOR_API_KEY="rzp_test_7Jy768RzohwoHJ";
 RAZOR_AUTH_KEY="foqgh11SiDs3fHd5VaDOOC91";
@@ -123,12 +127,13 @@ kycRouter = require('./routes/kyc');
 razorRouter = require('./routes/razor');
 currencyRouter = require('./routes/currency');
 masterRouter = require('./routes/master');
-testRouter = require('./routes/test');
+//testRouter = require('./routes/test');
 
 // maintaining list of all active client connection
 connectionArray  = [];
 masterConnectionArray  = [];
 clientData = [];
+score ={};
 
 CLIENTUPDATEINTERVAL = 1;
 CRICUPDATEINTERVAL = 1;    // in seconds. Interval after seconds fetch cricket match data from cricapi
@@ -189,12 +194,14 @@ io.sockets.on('connection', function(socket){
   masterConnectionArray.push({socketId: socket.id, page: "", gid: 0, uid: 0, userName: "", interested: true});
   //console.log("New connection");
   //updateSchedule(masterConnectionArray.length);
-  testFunc();
+
+  if (masterConnectionArray.length == 1) startSchedule();
+
   socket.on('disconnect', function(){
     _.remove(masterConnectionArray, {socketId: socket.id});
     //console.log("Gone connection");
     //updateSchedule(masterConnectionArray.length);  
-    testFunc();
+    //startSchedule();
   });
 });
 
@@ -240,7 +247,7 @@ app.use('/kyc', kycRouter);
 app.use('/razor', razorRouter);
 app.use('/master', masterRouter);
 app.use('/currency', currencyRouter);
-app.use('/test', testRouter);
+//app.use('/test', testRouter);
 
 
 // ---- start of global
@@ -1529,3 +1536,497 @@ getPrizeTable = async function (count, amount) {
 
 // module.exports = app;
 
+function startSchedule() {
+setTimeout(() => processSocketData(), 2000);   
+}
+
+
+var inProcessSocket = false;
+
+async function processSocketData() {
+  if (inProcessSocket) return;
+  inProcessSocket = true;
+  ++clientUpdateCount;
+  if (!db_connection) {
+    return;
+  }
+	
+
+  let T1 = new Date();
+  if (false) {
+    if (cricTimer >= CRICUPDATEINTERVAL) {
+      try {
+        clearRunningClientData();
+        cricTimer = 0;
+        if (CRICAPIAVAILABLE) {
+          //await update_cricapi_data_r1(false);
+          var rmTmp = await update_cricapi_data_r2023(false);
+          console.log("MOM: " + rmTmp);
+          //runningMatchCount = rmTmp;    // for testing purpose
+          await updateTournamentBrief();
+        }
+        //console.log(runningScoreArray);
+        //await checkallover();  ---- Confirm this is done when match ends
+      } catch (e) {
+        console.log(e);
+        console.log("error in crictimer");
+      }
+    }
+  }
+
+  if (clientUpdateCount >= CLIENTUPDATEINTERVAL) {
+      clientUpdateCount = 0;
+      await sendDashboardData(); 
+    } 
+  
+  let T3 = new Date();
+  let diff1 = T3.getTime() - T1.getTime();
+  console.log("End --------------- time taken: ", diff1);
+
+  console.log("padmavati Mata ki Jai");
+  if (masterConnectionArray.length > 0)
+    setTimeout(() => processSocketData(), 2000);  
+  
+  inProcessSocket = false;
+}  
+
+async function sendDashboardData() {
+	console.log("Send Dash data");
+  let T1 = new Date();
+  connectionArray = [].concat(masterConnectionArray);
+  let newClientdata = [];
+  clientData.forEach(x => {
+	  let tmp = _.filter(connectionArray, ca => ca.gid === x.gid);
+	  if (tmp.length > 0) newClientdata.push(x);
+  });
+  clientData = [];		//[].concat(newClientdata);
+  
+  for(i=0; i<connectionArray.length; ++i)  {
+    await processConnection(i);
+  }
+  let T2 = new Date();
+  let diff = T2.getTime() - T1.getTime();
+  // console.log(T1);
+  // console.log(T2);
+  console.log(`Processing all socket took time ${diff}`);
+}
+
+async function processConnection(i) {
+  // just simple connection then nothing to do
+  // console.log("in process connection array");
+  // console.log(connectionArray[i]);
+  if ((connectionArray[i].gid  <= 0)  || 
+      (connectionArray[i].uid  <= 0)  ||
+      (connectionArray[i].page.length  <= 0)) return;
+  
+  //console.log(connectionArray[i]); 
+  var myDate1 = new Date();
+  var myTournament = await getTournameDetails(connectionArray[i].gid);
+  if (myTournament.length === 0) return;
+  //console.log(`Tournament is ${myTournament}`);
+  
+  var myData = _.find(clientData, x => x.tournament === myTournament && x.gid === connectionArray[i].gid);
+  let sts = false;
+	
+	//-------------------------------> for testing purpose
+  //myData = null;	
+	//if (myData)
+	//	console.log("------- data available of tournament", myTournament, "---------------");
+	//else
+	//	console.log("******* reading data of tournament", myTournament,   "***************");
+	
+  if (!myData) {
+    // no data of this tournament with us. Read database and do calculation
+		//memoryLeaked();
+    sts = await readDatabase(connectionArray[i].gid );
+	  // console.log(`read database status ${sts}`);
+    if (sts) {
+      // console.log(` stat and brief calculation for group ${connectionArray[i].gid}` );
+      let myDB_Data = await statCalculation(connectionArray[i].gid );
+      let mySTAT_Data = await statBrief(connectionArray[i].gid , 0 , SENDSOCKET);
+      myData = {tournament: myTournament, gid: connectionArray[i].gid,
+				dbData: myDB_Data, statData: mySTAT_Data}
+      clientData.push(myData);
+      var myDate2 = new Date();
+      var duration = myDate2.getTime() - myDate1.getTime();
+      console.log(`Total calculation Time: ${duration}`)
+    }
+	//memoryLeaked();
+  }
+
+  switch(connectionArray[i].page.substr(0, 4).toUpperCase()) {
+    case "DASH":
+      if (myData) { 
+        io.to(connectionArray[i].socketId).emit('maxRun', myData.dbData.maxRun);
+        io.to(connectionArray[i].socketId).emit('maxWicket', myData.dbData.maxWicket);
+        io.to(connectionArray[i].socketId).emit('rank', myData.dbData.rank);
+		//console.log(myData.dbData.rank);
+        io.to(connectionArray[i].socketId).emit('score', score[myTournament]);
+        let myOvers = _.find(runningScoreArray, x => x.tournament === myData.tournament)
+        if (!myOvers) { myOvers = {tournament: ""}; }
+        // console.log("Overs ", myOvers);
+        io.to(connectionArray[i].socketId).emit('brief', myData.statData);
+        io.to(connectionArray[i].socketId).emit('overs', myOvers);
+        console.log("sent Dash data to " + connectionArray[i].socketId);
+      }
+      break;
+    case "STAT":
+      if (myData) {
+        let myOvers = _.find(runningScoreArray, x => x.tournament === myData.tournament)
+        if (!myOvers) { myOvers = {tournament: ""}; }
+        // console.log("Overs ", myOvers);
+        io.to(connectionArray[i].socketId).emit('brief', myData.statData);
+        io.to(connectionArray[i].socketId).emit('overs', myOvers);
+        console.log("Sent Stat data to " + connectionArray[i].socketId);
+      }
+      break
+    case "AUCT":
+      //console.log(connectionArray[i]);
+      //console.log("Count is " + connectionArray[i].socketId);
+      let tmp = masterConnectionArray.filter(x => (x.page.substr(0, 4).toUpperCase() === "AUCT") &&
+                                                  (x.gid === connectionArray[i].gid));
+      //console.log(tmp);
+      if (tmp) {
+        //console.log(tmp.uids);
+        io.to(connectionArray[i].socketId).emit('inAuction', tmp);
+        //console.log("===============sent to auctions");  
+      }
+      break;
+  }
+
+  return;
+}
+
+
+getTournameDetails = async function (igroup) {
+  var retVal = "";
+  try {
+    // g_groupRec = await IPLGroup.findOne({gid: igroup});
+    g_groupRec = await akshuGetGroup(igroup);
+    g_tournamentStat = mongoose.model(g_groupRec.tournament+BRIEFSUFFIX, BriefStatSchema);
+    retVal = g_groupRec.tournament
+  } catch (err) {
+    g_tournamentStat = null;
+    console.log(err);
+  }
+  return(retVal);
+}
+
+
+
+readDatabase = async function (igroup) {
+  // console.log("read started");
+  let dataFound = false;
+  try {
+	  var PstatList = g_tournamentStat.find({});
+	  dataFound = true;
+  } catch (err) {
+    // console.log("Stat read error");
+    //return(false);
+	  dataFound = false;
+  }
+  
+  // var PauctionList = Auction.find({gid: igroup});
+  // var Pgmembers = GroupMember.find({gid: igroup});
+  // var Pallusers = User.find({});
+  var Pcaptainlist = Captain.find({gid: igroup});
+
+  g_captainlist = await Pcaptainlist;
+  g_gmembers = await akshuGetGroupMembers(igroup);    //   Pgmembers;
+  g_allusers = await akshuGetGroupUsers(igroup);      // Pallusers;
+  g_statList = (dataFound) ? await PstatList : [];
+  g_auctionList = await akshuGetAuction(igroup);  // PauctionList;         //await akshuGetAuction(igrou
+
+  return  ( (g_captainlist) &&
+           (g_gmembers) &&
+           (g_allusers) && 
+           (g_auctionList)) ? true : false;
+           //(g_statList.length > 0))  ? true : false;
+}
+
+
+
+statCalculation = async function  (igroup) {
+  let myType = await getTournamentType(igroup);
+  var calStart = new Date();
+  //console.log(`in STAT------------------------------------------------`);
+  /*
+  const groupRec = await IPLGroup.findOne({gid: igroup});
+  var tournamentStat = mongoose.model(groupRec.tournament, StatSchema);
+  const PstatList = tournamentStat.find({});
+  const Pgmembers = GroupMember.find({gid: igroup});
+  const PauctionList = Auction.find({gid: igroup });
+  const Pallusers = User.find({});
+  const Pcaptainlist = Captain.find({gid: igroup});
+
+  var beforeAwait = new Date();
+  gmembers = await Pgmembers;
+  allusers = await Pallusers
+  auctionList = await PauctionList
+  captainlist = await Pcaptainlist;
+  var beforeStat = new Date();
+  statList = await PstatList;
+*/
+
+  var dataRead = new Date();
+  // now calculate score for each user
+  var userRank = [];
+	var userMaxRunList = [];
+	var userMaxWicketList = [];
+
+  //console.log("GM start");
+  g_gmembers.forEach( gm => {
+    userPid = gm.uid; 
+	//console.log("prize: ", gm.prize);
+    var urec = _.filter(g_allusers, u => u.uid === userPid);
+	//console.log(`${urec[0].userName}`);
+    var myplayers = _.filter(g_auctionList, a => a.uid === userPid); 
+	// user name and dislay name from User record
+    var curruserName = (urec.length > 0) ? urec[0].userName : "";
+    // var currdisplayName = (urec) ? urec[0].displayName : "";
+
+    // find out captain and vice captain selected by user
+    var capinfo = _.find(g_captainlist, x => x.uid == userPid);
+    if (capinfo === undefined)
+      capinfo = new Captain ({ gid: igroup, uid: userPid, captain: 0, viceCaptain: 0});
+
+    //console.log(capinfo);
+    // find out players of this user
+    //console.log(myplayers);
+    //console.log("Just shown my players")
+    //var playerScoreList = [];
+
+    var userScoreList = []; 
+	var userMaxList = [];
+	
+    myplayers.forEach( p => {
+	  //console.log(`Now calculating for ${p.playerName}`);
+      var MF = 1;
+      //console.log(capinfo);
+      if (p.pid === capinfo.viceCaptain) {
+        //console.log(`Vice Captain is ${capinfo.viceCaptain}`)
+        MF = ViceCaptain_MultiplyingFactor;
+      } else if (p.pid === capinfo.captain) {
+        //console.log(`Captain is ${capinfo.captain}`)
+        MF = Captain_MultiplyingFactor;
+      } else {
+        //console.log(`None of the above: ${p.pid}`);
+		    MF = 1;
+      }
+      //console.log(`Mul factor: ${MF}`);
+	  //console.log("Player stat");
+	  
+      // now get the statistics of this player in various maches
+      var myplayerstats = _.filter(g_statList, x => x.pid === p.pid);
+      var myScore1 = _.sumBy(myplayerstats, x => x.score);
+      var myRunsBonus = _.sumBy(myplayerstats, x => x.run)*BonusRun[myType]*(MF-1);
+      var myWicketsBonus = _.sumBy(myplayerstats, x => x.wicket)*BonusWkt[myType]*(MF-1);
+      var myScore = myScore1 + myRunsBonus + myWicketsBonus;
+	  //console.log(`${myType} ${myScore1}  ${BonusRun[myType]} ${myWicketsBonus}`);
+      userScoreList.push({ uid: userPid, pid: p.pid, playerName: p.name, playerScore: myScore});
+	  
+	  // now find out max of each player
+	  var totRun = _.sumBy(myplayerstats, x => x.run);
+      var totWicket = _.sumBy(myplayerstats, x => x.wicket);
+      var tmp = { 
+        gid: igroup,
+        uid: userPid, 
+        userName: urec[0].displayName,   //  urec.userName,
+        displayName: gm.displayName,     //urec.displayName,
+        pid: p.pid, 
+        playerName: p.playerName,
+        playerScrore: myScore, 
+        totalRun: totRun,
+        totalWicket: totWicket
+      };
+      userMaxList.push(tmp);
+    });
+    //console.log(`Max list ${userMaxList.length}`);
+
+	// calculation of player belonging to user is done.
+	// Now do total score, run and wicket
+    var totscore = _.sumBy(userScoreList, x => x.playerScore);
+    userRank.push({ 
+      uid: userPid, 
+      gid: igroup,
+      userName: urec[0].displayName,   //  curruserName, `
+      displayName: gm.displayName,    //  currdisplayName,
+      grandScore: totscore, 
+			prize: gm.prize,
+      rank: 0});
+
+  var tmpRun = _.maxBy(userMaxList, x => x.totalRun);
+
+  let dataAvailable = false;
+  if (tmpRun)
+  if (tmpRun.totalRun > 0)
+      dataAvailable = true;
+
+  if (!dataAvailable) {
+		userMaxRunList.push({ uid: gm.uid, gid: igroup, userName: "", displayName: "",
+		maxRunPlayerId: 0,  maxRunPlayerName: "", maxRun: 0});
+  } else {
+		var maxRun = _.filter(userMaxList, x => x.totalRun == tmpRun.totalRun );
+		maxRun.forEach( runrec => {
+		  userMaxRunList.push({ 
+			uid: gm.uid, 
+			gid: igroup,
+			userName: runrec.userName,
+			displayName: runrec.displayName,
+			maxRunPlayerId: runrec.pid,
+			maxRunPlayerName: runrec.playerName,
+			maxRun: runrec.totalRun,
+		  });
+		});
+  }
+
+  var tmpWicket = _.maxBy(userMaxList, x => x.totalWicket);
+  dataAvailable = false
+  if (tmpWicket)
+  if (tmpWicket.totalWicket > 0)
+      dataAvailable = true;
+
+  if (!dataAvailable) {
+      userMaxWicketList.push({ uid: gm.uid, gid: igroup, userName: "", displayName: "", maxWicketPlayerId: 0,
+      maxWicketPlayerName: "", maxWicket: 0});
+  } else {
+    var maxWicket = _.filter(userMaxList, x => x.totalWicket === tmpWicket.totalWicket );
+    maxWicket.forEach( wktrec => {
+      userMaxWicketList.push({ 
+        uid: gm.uid, 
+        gid: igroup,
+        userName: wktrec.userName,
+        displayName: wktrec.displayName,
+        maxWicketPlayerId: wktrec.pid,
+        maxWicketPlayerName: wktrec.playerName,
+        maxWicket: wktrec.totalWicket
+      });
+    });
+  }
+});
+  //console.log("GM end");
+
+  // assign ranking. Sort by score. Highest first
+  userRank = _.sortBy(userRank, 'grandScore').reverse();
+  var nextRank = 0;
+  var lastScore = 99999999999999999999999999999;  // OMG such a big number!!!! Can any player score this many points
+  userRank.forEach( x => {
+    if (x.grandScore < lastScore)
+      ++nextRank;
+    x.rank = nextRank;
+    lastScore = x.grandScore;
+  });
+
+  calcEnd = new Date();
+
+  //console.log(userRank);
+  return({rank: userRank, maxRun: userMaxRunList, maxWicket: userMaxWicketList});
+}
+
+statBrief = async function (igroup, iwhichuser, doWhatSend)
+{
+  // Set collection name 
+  // var tournamentStat = mongoose.model(_tournament, StatSchema);
+  // var igroup = _group;
+  
+  // get list of users in group
+  /*
+  var PgroupRec = IPLGroup.findOne({gid: igroup});
+  var PauctionList = Auction.find({gid: igroup});
+  var Pallusers = User.find({});
+  var Pgmembers = GroupMember.find({gid: igroup});
+  var Pcaptainlist = Captain.find({gid: igroup});
+
+  // first read group record and start data fetch for tournament stats
+  var groupRec = await PgroupRec;
+  var tournamentStat = mongoose.model(groupRec.tournament, StatSchema);
+  var PstatList = tournamentStat.find({});
+
+  var captainlist = await Pcaptainlist;
+  var gmembers = await Pgmembers;
+  var allusers = await Pallusers;
+  var auctionList = await PauctionList;
+  var statList = await PstatList;
+*/
+
+  // var groupRec = g_groupRec
+  // var captainlist = g_captainlist;
+  // var gmembers = g_gmembers;
+  // var allusers = g_allusers;
+  // var auctionList = g_auctionList;
+  // var statList = g_statList;
+  let tType = await getTournamentType(igroup);
+  //console.log(tType);
+
+  var userScoreList = [];      
+  // now calculate score for each user
+  g_gmembers.forEach( gm  => {
+    var userPid = gm.uid;
+    var urec = _.find(g_allusers, x => x.uid == userPid);
+    // find out captain and vice captain selected by user
+    var capinfo = _.find(g_captainlist, x => x.uid == userPid);
+    if (capinfo === undefined)
+      capinfo = new Captain ({ gid: igroup, uid: userPid, captain: 0, viceCaptain: 0});
+
+    // find out players of this user
+    var myplayers = _.filter(g_auctionList, a => a.uid === userPid); 
+    var playerScoreList = [];
+    myplayers.forEach( p => {
+      var MF = 1;
+      var nameSufffix = "";
+      if (p.pid === capinfo.viceCaptain) {
+        MF = ViceCaptain_MultiplyingFactor;
+        nameSufffix = " (VC)";
+      } else if (p.pid === capinfo.captain) {
+        MF = Captain_MultiplyingFactor;
+        nameSufffix = " (C)";
+      }
+
+      // now get the statistics of this player in various maches
+      var myplayerstats = _.filter(g_statList, x => x.pid === p.pid);
+      //console.log(myplayerstats);
+      // var myScore = _.sumBy(myplayerstats, x => x.score)*MF;
+      var myScore1 = _.sumBy(myplayerstats, x => x.score);
+      var myScore2 = _.sumBy(myplayerstats, x => x.run)*BonusRun[tType]*(MF-1);
+      var myScore3 = _.sumBy(myplayerstats, x => x.wicket)*BonusWkt[tType]*(MF-1);
+      var myScore = myScore1 + myScore2 + myScore3;
+      // var myplayerstats = _.map(myplayerstats, o => _.pick(o, ['mid', 'pid', 'score']));
+      var myplayerstats = _.map(myplayerstats, o => _.pick(o, ['pid', 'score']));
+      var tmp = { 
+        // uid: userPid, 
+        // userName: urec.userName,
+        // displayName: urec.displayName,
+        pid: p.pid, 
+        playerName: p.playerName + nameSufffix,
+				team: p.team,
+        playerScore: myScore
+        //matchStat: myplayerstats
+      };
+      playerScoreList.push(tmp);
+      // playerScoreList.push(_.sortBy(tmp, x => x.playerScore).reverse());
+    });
+    playerScoreList = _.sortBy(playerScoreList, x => x.playerScore).reverse();
+    var userScoreValue = _.sumBy(playerScoreList, x => x.playerScore);
+    userScoreList.push({uid: userPid, 
+      gid: igroup,
+      userName: urec.userName, 
+      displayName: gm.displayName,    //  urec.displayName, 
+      userScore: userScoreValue,
+      playerStat: playerScoreList});
+  })
+  if (iwhichuser != 0) {
+    userScoreList = _.filter(userScoreList, x => x.uid == iwhichuser);
+  }
+  userScoreList = _.sortBy(userScoreList, x => x.userScore).reverse();
+  //console.log(userScoreList);
+  //console.log(userScoreList);
+  // if (doWhatSend === SENDRES) {
+  //   sendok(res, userScoreList); 
+  // } else {
+  //   const socket = app.get("socket");
+  //   socket.emit("brief", userScoreList)
+  //   socket.broadcast.emit('brief', userScoreList);    
+  // //   console.log(userScoreList);
+  // }
+  return(userScoreList);
+}

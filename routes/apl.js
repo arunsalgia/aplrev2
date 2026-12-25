@@ -53,10 +53,8 @@ router.get('/confirmlatest/:pname/:ptype/:pversion', async function (req, res, n
 router.get('/latestversion', async function (req, res, next) {
   // AplRes = res;
   setHeader(res);
-  let tmp = await MasterData.findOne({msKey: "LATESTVERSION"});
-  //console.log(tmp);
-  let lVer = (tmp) ? tmp.msValue : "0.0";
-  //console.log(lVer);
+	let verRecs = await Product.find({name: "APL"}).sort({versionNumber: -1}).limit(1);
+	var lVer = (verRecs.length > 0) ? verRecs[0].version : "---";
   sendok(res, lVer);
 });
 

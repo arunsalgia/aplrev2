@@ -161,8 +161,17 @@ router.get('/allnames', async function (req, res, next) {
 	console.log("read all users");
 	allUsers = allUsers.filter(x => !x.userName.startsWith("old_"));
 	allUsers = allUsers.filter(x => !x.userName.startsWith("zzz_"));
-	console.log(allUsers.length);
-	sendok(res, allUsers);
+	// Temp code to make display name part of user name
+	var tmpList = [];
+	for(var i=0; i<allUsers.length; ++i) {
+	  tmpList.push({uid: allUsers[i].uid, userName: allUsers[i].userName + "___" + allUsers[i].displayName, displayName: allUsers[i].displayName});
+	}
+
+	console.log(tmpList.length);
+	sendok(res, tmpList);
+
+	//console.log(allUsers.length);
+	//sendok(res, allUsers);
 });
 
 
