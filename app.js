@@ -86,7 +86,8 @@ PASSWORDLINKVALIDTIME=10			// Password link valid time in minutes
 //
 if (PRODUCTION) {
   //PORT = process.env.PORT || 80;
-  BASELINK='https://auctionpremierleague.herokuapp.com';
+  //BASELINK='https://auctionpremierleague.herokuapp.com';
+  BASELINK='https://aplrev2-304a68174e01.herokuapp.com/';
 } else {
   //PORT = process.env.PORT || 4000;
   BASELINK='http://localhost:3000';
